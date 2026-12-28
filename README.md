@@ -23,4 +23,6 @@ Kein Build-Schritt, keine Abhängigkeiten.
 
 ## Veröffentlichen
 
-Die Dateien auf einen beliebigen statischen Webspace legen. Die Kamera funktioniert nur über **https** (oder auf localhost).
+Jeder Push auf den Standard-Branch testet die App und veröffentlicht sie über GitHub Pages (`.github/workflows/pages.yml`). Einmalig nötig: unter *Settings → Pages* als *Source* „GitHub Actions“ wählen.
+
+Alternativ die Dateien auf einen beliebigen statischen Webspace legen. Die Kamera funktioniert nur über **https** (oder auf localhost).
