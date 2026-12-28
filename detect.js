@@ -4,13 +4,13 @@
 // nur das Verhältnis Ziffer/Stein je Farbkanal (in linearem Licht). Farbstich und
 // Helligkeit der Beleuchtung sowie der Weißabgleich der Kamera kürzen sich heraus.
 
+// hues: typische Farbtöne (OKLab, Grad). Der erste Wert stammt bei Blau, Grün und Rot von
+// Fotos echter Steine; deren Grün ist ein Blaugrün und liegt nur 35° neben dem Blau.
 export const COLORS = {
-  blau: { label: 'Blau', hue: 260, css: '#1257e0', text: '#fff' },
-  gruen: { label: 'Grün', hue: 148, css: '#0b8a3a', text: '#fff' },
-  rot: { label: 'Rot', hue: 27, css: '#d3202a', text: '#fff' },
-  orange: { label: 'Orange', hue: 58, css: '#f57c00', text: '#000' },
-  gelb: { label: 'Gelb', hue: 98, css: '#ffd400', text: '#000' },
-  schwarz: { label: 'Schwarz', hue: null, css: '#111', text: '#fff' },
+  blau: { label: 'Blau', hues: [243, 260], css: '#1257e0', text: '#fff' },
+  gruen: { label: 'Grün', hues: [208, 148], css: '#0b8a3a', text: '#fff' },
+  rot: { label: 'Rot', hues: [22], css: '#d3202a', text: '#fff' },
+  schwarz: { label: 'Schwarz', hues: [], css: '#111', text: '#fff' },
 };
 
 const BLACK_CHROMA = 0.06; // darunter gilt eine Ziffer als schwarz
@@ -21,7 +21,21 @@ const toLinear = (v) => {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
 
-const median = (values) => values.sort((a, b) => a - b)[values.length >> 1];
+const quantile = (values, q) =>
+  [...values].sort((a, b) => a - b)[Math.floor(values.length * q)];
+
+/** Mittelt jede Zelle mit ihren direkten Nachbarn. */
+function smooth(values, grid) {
+  return values.map((_, i) => {
+    const x = i % grid;
+    const y = Math.floor(i / grid);
+    let sum = 0;
+    let n = 0;
+    for (let v = Math.max(0, y - 1); v <= Math.min(grid - 1, y + 1); v++)
+      for (let u = Math.max(0, x - 1); u <= Math.min(grid - 1, x + 1); u++, n++) sum += values[v * grid + u];
+    return sum / n;
+  });
+}
 
 /** Mittelt RGBA-Pixel auf ein grid×grid-Raster (linear). cellOf nennt zu jedem Pixel die Zelle. */
 function toGrid(data, width, height, grid) {
@@ -74,22 +88,20 @@ export function measure({ data, width, height }) {
   const { cells, cellOf } = toGrid(data, width, height, grid);
   const luma = cells.map((p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]);
 
-  // Die hellere Hälfte des Ausschnitts ist Steinfläche.
-  const mid = median([...luma]);
-  const white = medianColor(data, cellOf, luma.map((l) => l >= mid));
+  // Das hellste Viertel des Ausschnitts ist Steinfläche, auch wenn Tisch mit im Bild ist.
+  const bright = quantile(luma, 0.75);
+  const white = medianColor(data, cellOf, luma.map((l) => l >= bright));
   if (Math.min(...white) < MIN_WHITE) return { ok: false, reason: 'dark' };
 
   const ink = cells.map((p) => 1 - Math.min(...p.map((v, c) => v / white[c]))); // 0 = Stein
-  const sorted = [...ink].sort((a, b) => a - b);
-  const quantile = (q) => sorted[Math.floor(sorted.length * q)];
-  const strongest = quantile(0.97);
-  // Rauschen und Schatten streuen in beide Richtungen, eine Ziffer nur in eine.
-  const spread = quantile(0.4) - quantile(0.03);
+  const strongest = quantile(ink, 0.97);
+  // Eine Ziffer bildet zusammenhängende Flächen und übersteht das Glätten, Rauschen nicht.
+  const contrast = quantile(smooth(ink, grid), 0.97) - quantile(ink, 0.25);
   const plain = ink.filter((d) => d < 0.25).length / ink.length;
-  if (strongest < 0.35 || strongest < 2 * spread || plain < 0.4) return { ok: false, reason: 'none' };
+  if (strongest < 0.35 || contrast < 0.25 || plain < 0.25) return { ok: false, reason: 'none' };
 
-  // Nur der Kern der Ziffer: Randzellen sind mit Steinfarbe vermischt.
-  const core = medianColor(data, cellOf, ink.map((d) => d >= strongest * 0.8));
+  // Nur der Kern der Ziffer: Randzellen sind mit Steinfarbe vermischt, Holz ist blasser.
+  const core = medianColor(data, cellOf, ink.map((d) => d >= strongest * 0.9));
   return { ok: true, ratio: core.map((v, c) => v / white[c]) };
 }
 
@@ -110,29 +122,26 @@ export function hueChroma([r, g, b]) {
 const hueDistance = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
 /**
- * Ordnet ein Verhältnis einer der erlaubten Farben zu.
+ * Ordnet ein Verhältnis einer Farbe zu.
  * learned: { id: { hue, chroma } } aus dem Anlernen, ersetzt die Standardwerte.
- * Liefert { id, sure } oder null.
  */
-export function classify(ratio, enabled, learned = {}) {
+export function classify(ratio, learned = {}) {
   const { hue, chroma } = hueChroma(ratio);
-  let minChroma = 0.03; // blassere Farben gelten als unsicher
-  const chromatic = enabled.filter((id) => id !== 'schwarz');
+  const chromatic = Object.keys(COLORS).filter((id) => id !== 'schwarz');
 
-  if (enabled.includes('schwarz')) {
-    // Angelernte, sehr dunkle Farben dürfen nicht als Schwarz gelten.
-    const limits = chromatic.filter((id) => learned[id]).map((id) => learned[id].chroma / 2);
-    const limit = Math.min(BLACK_CHROMA, ...limits);
-    if (chroma < limit) return { id: 'schwarz', sure: chroma < limit * 0.8 };
-    minChroma = limit * 1.15;
-  }
+  // Angelernte, sehr dunkle Farben dürfen nicht als Schwarz gelten.
+  const limit = Math.min(
+    BLACK_CHROMA,
+    ...chromatic.filter((id) => learned[id]).map((id) => learned[id].chroma / 2),
+  );
+  if (chroma < limit) return { id: 'schwarz', sure: chroma < limit * 0.8 };
 
-  const ranked = chromatic
-    .map((id) => ({ id, d: hueDistance(hue, learned[id]?.hue ?? COLORS[id].hue) }))
+  const distance = (id) =>
+    Math.min(...(learned[id] ? [learned[id].hue] : COLORS[id].hues).map((h) => hueDistance(hue, h)));
+  const [best, second] = chromatic
+    .map((id) => ({ id, d: distance(id) }))
     .sort((a, b) => a.d - b.d);
-  if (!ranked.length) return null;
-  const [best, second] = ranked;
   // Sicher, wenn der Farbton klar näher an der besten als an der zweitbesten Farbe liegt.
-  const sure = best.d < 60 && (!second || best.d < second.d * 0.6);
-  return { id: best.id, sure: sure && chroma > minChroma };
+  const sure = best.d < 40 && best.d < second.d * 0.6 && chroma > limit * 1.15;
+  return { id: best.id, sure };
 }

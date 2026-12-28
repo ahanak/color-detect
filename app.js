@@ -12,9 +12,9 @@ const MIN_HISTORY = 5; // vorher wird keine Farbe genannt
 const MAX_SAMPLE = 384;
 const STORE = 'steinfarbe';
 
-const settings = { enabled: Object.keys(COLORS), learned: {} };
+const settings = { learned: {} };
 try {
-  Object.assign(settings, JSON.parse(localStorage.getItem(STORE)));
+  settings.learned = JSON.parse(localStorage.getItem(STORE))?.learned ?? {};
 } catch { /* Speicher gesperrt oder defekt: Standardwerte */ }
 
 function save() {
@@ -53,7 +53,7 @@ function tick() {
     if (++misses < 3) return;
     history = [];
     if (result.reason === 'dark') show('Zu dunkel', 'Etwas mehr Licht nötig, eine Kerze oder Lampe reicht oft');
-    else show('–', 'Zahl formatfüllend in den Rahmen halten');
+    else show('–', 'Zahl in den Rahmen, ringsum nur Stein, kein Tisch');
     return;
   }
   misses = 0;
@@ -66,8 +66,7 @@ function tick() {
   history = [...history, result.ratio].slice(-HISTORY);
   if (history.length < MIN_HISTORY) return show('…', 'Ruhig halten');
 
-  const match = classify(average(history), settings.enabled, settings.learned);
-  if (!match) return show('–', 'Keine Farbe ausgewählt');
+  const match = classify(average(history), settings.learned);
   const color = COLORS[match.id];
   if (match.sure) show(color.label, '', color);
   else show(`${color.label}?`, 'Unsicher: näher heran oder mehr Licht');
@@ -145,28 +144,21 @@ function learn(id) {
 }
 
 function renderColors() {
-  $('colors').replaceChildren(...Object.entries(COLORS).map(([id, color]) => {
+  // Schwarz hat keinen Farbton und muss nicht angelernt werden.
+  const learnable = Object.entries(COLORS).filter(([, color]) => color.hues.length);
+  $('colors').replaceChildren(...learnable.map(([id, color]) => {
     const li = document.createElement('li');
-    const label = document.createElement('label');
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = settings.enabled.includes(id);
-    box.addEventListener('change', () => {
-      settings.enabled = Object.keys(COLORS).filter((c) => (c === id ? box.checked : settings.enabled.includes(c)));
-      save();
-    });
     const swatch = document.createElement('span');
     swatch.className = 'swatch';
     swatch.style.background = color.css;
-    label.append(box, swatch, color.label);
-    li.append(label);
-    if (color.hue !== null) {
-      const button = document.createElement('button');
-      button.textContent = settings.learned[id] ? 'Neu anlernen' : 'Anlernen';
-      button.setAttribute('aria-label', `${color.label}: ${button.textContent}`);
-      button.addEventListener('click', () => learn(id));
-      li.append(button);
-    }
+    const name = document.createElement('span');
+    name.className = 'color';
+    name.textContent = color.label;
+    const button = document.createElement('button');
+    button.textContent = settings.learned[id] ? 'Neu anlernen' : 'Anlernen';
+    button.setAttribute('aria-label', `${color.label}: ${button.textContent}`);
+    button.addEventListener('click', () => learn(id));
+    li.append(swatch, name, button);
     return li;
   }));
 }

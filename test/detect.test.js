@@ -1,19 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COLORS, average, classify, hueChroma, measure } from '../detect.js';
+import { average, classify, hueChroma, measure } from '../detect.js';
 
-const ALL = Object.keys(COLORS);
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const enc = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
 
 // Typische Druckfarben (sRGB) auf elfenbeinfarbenem Stein
 const TILE = [240, 232, 212];
+// Echte Steine: auf Fotos gemessene Farbe, umgerechnet auf die Steinfarbe TILE
+const PHOTO_TILE = [174, 219, 227];
+const fromPhoto = (ink) => ink.map((v, c) => enc((lin(v / 255) / lin(PHOTO_TILE[c] / 255)) * lin(TILE[c] / 255)) * 255);
+const REAL = { blau: fromPhoto([1, 145, 228]), gruen: fromPhoto([1, 134, 153]), rot: fromPhoto([161, 34, 55]) };
 const INKS = {
-  blau: [[25, 60, 150], [20, 95, 170], [30, 40, 95]],
-  gruen: [[20, 110, 60], [0, 120, 90], [70, 130, 40]],
-  rot: [[190, 30, 40], [150, 20, 25]],
-  orange: [[235, 125, 20]],
-  gelb: [[240, 195, 20]],
+  blau: [REAL.blau, [25, 60, 150], [20, 95, 170], [30, 40, 95]],
+  gruen: [REAL.gruen, [20, 110, 60], [0, 120, 90], [70, 130, 40]],
+  rot: [REAL.rot, [190, 30, 40], [150, 20, 25]],
   schwarz: [[30, 30, 32]],
 };
 // Beleuchtung je Kanal (linear)
@@ -60,7 +61,7 @@ for (const [size, noise] of [[192, 12], [54, 8]])
             assert.ok(m.ok, `${ink}: ${m.reason}`);
             return m.ratio;
           });
-          const result = classify(average(ratios), ALL);
+          const result = classify(average(ratios));
           assert.equal(result.id, id, `${ink} → ${JSON.stringify(hueChroma(average(ratios)))}`);
         });
       });
@@ -76,13 +77,9 @@ test('zu dunkles Bild wird gemeldet statt geraten', () => {
 });
 
 test('Grenzfall zwischen Blau und Grün gilt als unsicher, Anlernen löst ihn auf', () => {
-  const { ratio } = measure(scene([0, 110, 120], LIGHTS.tageslicht, 0, 1));
-  assert.equal(classify(ratio, ALL).sure, false);
+  const { ratio } = measure(scene([10, 120, 138], LIGHTS.tageslicht, 0, 1));
+  assert.equal(classify(ratio).sure, false);
   const learned = { gruen: hueChroma(ratio) };
-  assert.deepEqual(classify(ratio, ALL, learned), { id: 'gruen', sure: true });
+  assert.deepEqual(classify(ratio, learned), { id: 'gruen', sure: true });
 });
 
-test('abgewählte Farben werden nie ausgegeben', () => {
-  const { ratio } = measure(scene(INKS.gruen[0], LIGHTS.tageslicht, 0, 1));
-  assert.notEqual(classify(ratio, ['blau', 'rot', 'schwarz']).id, 'gruen');
-});

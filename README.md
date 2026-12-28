@@ -1,6 +1,6 @@
 # Steinfarbe
 
-Kleine Web-App, die per Handykamera die Farbe von Rummy-Steinen nennt, auch bei schlechtem Licht und ohne Blitz.
+Kleine Web-App, die per Handykamera die Farbe von Rummy-Steinen nennt (Rot, Blau, Grün oder Schwarz), auch bei schlechtem Licht und ohne Blitz.
 
 ## Funktionsweise
 
@@ -11,8 +11,7 @@ Fehlt einem Licht der Blauanteil fast ganz oder ist es zu dunkel, meldet die App
 ## Benutzung
 
 1. „Kamera starten“ und die Zahl formatfüllend in den Rahmen halten; rundherum soll nur Stein zu sehen sein.
-2. Unter „Farben einstellen“ Farben abwählen, die im Spiel nicht vorkommen.
-3. Bei Verwechslungen die Farbe an einem Stein bei gutem Licht anlernen.
+2. Bei Verwechslungen unter „Farben anlernen“ die Farbe an einem Stein bei gutem Licht anlernen.
 
 ## Entwicklung
 
