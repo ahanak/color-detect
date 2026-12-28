@@ -1,0 +1,14 @@
+{
+  "name": "Steinfarbe",
+  "short_name": "Steinfarbe",
+  "description": "Erkennt die Farbe von Rummy-Steinen auch bei schlechtem Licht, ohne Blitz.",
+  "lang": "de",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1b1d1c",
+  "theme_color": "#1b1d1c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
