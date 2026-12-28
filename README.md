@@ -1,5 +1,7 @@
 # Steinfarbe
 
+> **Hinweis:** Dies ist ein Vibe-Coding-Test und wird nicht gepflegt. Nutzung ohne Gewähr, kein Support.
+
 Kleine Web-App, die per Handykamera die Farbe von Rummy-Steinen nennt (Rot, Blau, Grün oder Schwarz), auch bei schlechtem Licht und ohne Blitz.
 
 ## Funktionsweise
